@@ -108,7 +108,7 @@ struct PanelCard: View {
         let text = model.input.trimmingCharacters(in: .whitespacesAndNewlines)
         let from = fieldTextFrame
         let before = conversation.turns.last?.id
-        if !model.reduceMotion, !text.isEmpty, !conversation.isRunning {
+        if !model.reduceMotion, !text.isEmpty {
             heldText = text
             // The flight takes about 0.15 s to show on screen; hand over just as it does.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
@@ -253,6 +253,7 @@ struct PanelCard: View {
     private var placeholder: String {
         if heldText != nil { return "" }
         if model.showWelcome { return "Ask anything. \(model.shortcutHint) opens me." }
+        if conversation.isRunning { return "Steer the answer" }
         return showsTranscript ? "Follow up" : "Ask anything"
     }
 
@@ -564,6 +565,10 @@ struct TurnView: View {
             }
         case .stopped:
             Label("Stopped", systemImage: "stop.circle")
+                .font(.system(size: 11.5))
+                .foregroundStyle(.tertiary)
+        case .redirected:
+            Label("Redirected", systemImage: "arrow.turn.down.right")
                 .font(.system(size: 11.5))
                 .foregroundStyle(.tertiary)
         case .failed(let message):
