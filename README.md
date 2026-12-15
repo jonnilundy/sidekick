@@ -50,6 +50,7 @@ Needs macOS 15 and Swift 6 (Xcode or its Command Line Tools). The script builds 
 | --- | --- |
 | ⌥⌘Space, or click ✦ in the menu bar | Open or close the panel |
 | Return | Ask |
+| Return while an answer runs | Steer it: the answer stops where it is and your note goes next |
 | Esc, ⌘W, or click another app | Put it away |
 | ⌘N, or the ↺ button | Reset: start a fresh session |
 | ⌘. | Stop the answer |
@@ -57,6 +58,7 @@ Needs macOS 15 and Swift 6 (Xcode or its Command Line Tools). The script builds 
 | ⌘↓ / ⌘↑ | Show or hide earlier questions |
 | ⌘, or right click ✦ | Settings |
 
+- **Steer as it answers.** Heading the wrong way? Type a note and press Return while the answer streams. Sidekick cuts that answer short, keeps what came in, and Claude answers your note with the partial answer in mind.
 - **One session all day.** Follow-ups know the earlier questions. It starts fresh at 5 AM, or whenever you press ⌘N.
 - **Out of the way.** While an answer runs, the panel stays up. If you put it away, it comes back when the answer is done, without taking your keyboard. Esc gives the keyboard back to the app you were in.
 - **Quiet when you come back.** After 3 minutes without activity, the panel opens as just the empty field. Hover the bottom edge of the card and drag down to pull the earlier questions back into view, or drag up to tuck them away.

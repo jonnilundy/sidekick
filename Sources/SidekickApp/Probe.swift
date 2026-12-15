@@ -352,6 +352,17 @@ final class Probe: NSObject, NSApplicationDelegate {
         check(await until(1) { panel.isVisible && model.shown && panel.isKeyWindow }, "it opens again as the key window", "key \(panel.isKeyWindow)")
         check(conversation.turns.count == 3, "the conversation is still there", "\(conversation.turns.count)")
 
+        // Return while an answer runs steers it: the answer stops where it is and the note is answered next.
+        _ = await until(5) { !conversation.isRunning }
+        await type("slow steer")
+        check(await until(3) { (conversation.turns.last?.answer.count ?? 0) > 20 }, "the answer to steer streams")
+        await type("shorter please")
+        check(conversation.turns.suffix(2).first?.status == .redirected, "Return while running redirects the answer")
+        check(await until(5) { !conversation.isRunning }, "the steer is answered")
+        check(conversation.turns.last?.answer.hasPrefix("Echo: shorter please") == true, "the steer's answer shows", conversation.turns.last?.answer ?? "nil")
+        await pause(0.5)
+        await shot("4b-steered")
+
         // ⌘N starts over.
         _ = panel.performKeyEquivalent(with: key(45, "n", .command))
         check(conversation.turns.isEmpty, "⌘N clears the conversation")

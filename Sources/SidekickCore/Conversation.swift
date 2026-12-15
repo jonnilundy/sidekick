@@ -8,7 +8,8 @@ import Observation
 @Observable
 public final class Conversation {
     public enum Status: Equatable, Sendable {
-        case running, done, stopped, failed(String)
+        /// `redirected`: a follow-up was sent while this answer ran, so it was cut short to answer that.
+        case running, done, stopped, redirected, failed(String)
     }
 
     public struct Turn: Identifiable, Equatable, Sendable {
@@ -51,6 +52,10 @@ public final class Conversation {
     /// The session died or was replaced mid-conversation; the next turn says so.
     @ObservationIgnored private var sessionLost = false
     @ObservationIgnored private var nextID = 0
+    /// A follow-up sent while an answer ran. It goes to claude once the interrupted turn has ended.
+    @ObservationIgnored private var queued: String?
+    /// Bumped on every steer, so a late grace timer can tell it belongs to an older one.
+    @ObservationIgnored private var steerCount = 0
     /// Text that arrived but is not on screen yet. Deltas come many times a frame on a fast stream;
     /// showing them in batches keeps the main thread free for drawing.
     @ObservationIgnored private var pendingText = ""
@@ -94,9 +99,15 @@ public final class Conversation {
         }
     }
 
+    /// Asks a question. While an answer runs, this steers instead: the answer is cut short where it is,
+    /// and the new message follows in the same session, so claude sees both its partial answer and the note.
     public func ask(_ raw: String) {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !isRunning else { return }
+        guard !text.isEmpty else { return }
+        if isRunning {
+            steer(text)
+            return
+        }
         setupProblem = nil
         if turns.isEmpty { startedAt = Date() }
         nextID += 1
@@ -133,6 +144,12 @@ public final class Conversation {
             }
             spare = nil
         }
+        stopRequested = false
+        send(text)
+    }
+
+    /// Hands a question to the live session.
+    private func send(_ text: String) {
         guard let session else {
             finish(.failed(setupProblem ?? "Claude did not start."))
             return
@@ -141,8 +158,66 @@ public final class Conversation {
             guard let self, let session, session === self.session else { return }
             self.handle(event, from: session)
         }
-        stopRequested = false
         session.send(text)
+    }
+
+    /// True while a follow-up waits for the interrupted answer to end.
+    public var isSteering: Bool { queued != nil }
+
+    /// A follow-up while an answer runs. The running turn keeps what arrived and shows as redirected,
+    /// the new turn shows at once, and its text goes to claude when claude confirms the interrupt.
+    private func steer(_ text: String) {
+        flushText()
+        guard let index = turns.indices.last else { return }
+        turns[index].status = .redirected
+        turns[index].activity = nil
+        nextID += 1
+        turns.append(Turn(id: nextID, question: text))
+        stopRequested = false
+        steerCount += 1
+        // A second steer before claude confirmed the first: the newest text replaces the queued one,
+        // and the skipped turn stays as a redirected question with no answer.
+        let alreadyInterrupting = queued != nil
+        queued = text
+        guard let session, session.isAlive else {
+            startQueued(notice: !turns.isEmpty)
+            return
+        }
+        if !alreadyInterrupting { session.interrupt() }
+        // A claude that does not confirm (stuck in a tool) is replaced, like a stop that is ignored.
+        let ticket = steerCount
+        DispatchQueue.main.asyncAfter(deadline: .now() + stopGrace) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.queued != nil, self.steerCount == ticket else { return }
+                self.endSession()
+                self.startQueued(notice: true)
+            }
+        }
+    }
+
+    /// Sends the queued follow-up, in a fresh session when the old one is gone.
+    private func startQueued(notice: Bool) {
+        guard let text = queued, let index = turns.indices.last else { return }
+        queued = nil
+        if session?.isAlive != true {
+            session = nil
+            if notice, turns.count > 1 { turns[index].notice = "New session: earlier questions are not remembered." }
+            switch makeConfig() {
+            case .failure(let error):
+                setupProblem = error.message
+                finish(.failed(error.message))
+                return
+            case .success(let config):
+                if let spare, spare.isAlive, spare.config == config {
+                    session = spare
+                } else {
+                    spare?.stop()
+                    session = launch(config)
+                }
+                spare = nil
+            }
+        }
+        send(text)
     }
 
     /// Stops the current answer and keeps what arrived so far.
@@ -150,7 +225,13 @@ public final class Conversation {
         guard isRunning else { return }
         flushText()
         stopRequested = true
-        session?.interrupt()
+        // A follow-up still waiting for its interrupt is dropped; that interrupt is already on its way.
+        if queued != nil {
+            queued = nil
+            steerCount += 1
+        } else {
+            session?.interrupt()
+        }
         // If claude does not confirm quickly, end the turn anyway so the panel never hangs. That session
         // may still be mid-turn, so it is ended too; its late output must not leak into the next answer.
         DispatchQueue.main.asyncAfter(deadline: .now() + stopGrace) { [weak self] in
@@ -168,6 +249,8 @@ public final class Conversation {
 
     /// Forgets the conversation and ends its session. A fresh spare starts for the next one.
     public func reset() {
+        queued = nil
+        steerCount += 1
         endSession()
         sessionLost = false
         turns = []
@@ -216,6 +299,15 @@ public final class Conversation {
     private func handle(_ event: StreamEvent?, from session: ClaudeProcess) {
         guard isRunning, let index = turns.indices.last else {
             if event == nil { self.session = nil; sessionLost = true }
+            return
+        }
+        // Steering: what still arrives belongs to the interrupted answer. Its end sends the follow-up.
+        if queued != nil {
+            switch event {
+            case .done: startQueued(notice: false)
+            case nil: self.session = nil; startQueued(notice: true)
+            default: break
+            }
             return
         }
         switch event {

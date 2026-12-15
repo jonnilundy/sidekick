@@ -481,6 +481,55 @@ func conversationChecks() {
     if let stubbornPID { check(wait(4) { kill(stubbornPID, 0) != 0 }, "the stuck session is ended") }
     conversation.stopGrace = 2
 
+    // Steering: a follow-up while an answer runs cuts it short and goes to the same session.
+    conversation.reset()
+    conversation.ask("slow steer one")
+    _ = wait(3) { (conversation.turns.last?.answer.count ?? 0) > 20 }
+    let steerPID = conversation.sessionProcessID
+    conversation.ask("go shorter")
+    check(conversation.turns.count == 2 && conversation.turns[0].status == .redirected, "a steer marks the running answer redirected")
+    check(conversation.isRunning && conversation.isSteering && conversation.turns.last?.question == "go shorter", "the steer shows as a new running turn")
+    let cut = conversation.turns[0].answer
+    check(!cut.isEmpty && !cut.contains("word39"), "the redirected answer keeps what arrived", cut)
+    check(wait(5) { !conversation.isRunning }, "the steered turn ends")
+    check(conversation.turns.last?.answer == "Echo: go shorter (turn 2)", "the steer goes to the same session", conversation.turns.last?.answer ?? "nil")
+    check(conversation.sessionProcessID == steerPID && conversation.turns.last?.notice == nil, "a steer keeps the session")
+    check(conversation.turns[0].answer == cut, "no late text lands on the redirected answer")
+
+    // Two steers before claude confirms: the newest one is answered.
+    conversation.ask("slow steer two")
+    _ = wait(3) { (conversation.turns.last?.answer.count ?? 0) > 20 }
+    conversation.ask("first note")
+    conversation.ask("second note")
+    check(wait(5) { !conversation.isRunning }, "a double steer ends")
+    check(conversation.turns.suffix(2).first?.status == .redirected && conversation.turns.last?.answer == "Echo: second note (turn 4)",
+          "the newest steer is the one answered", conversation.turns.last?.answer ?? "nil")
+
+    // Stop while a steer waits: nothing more is sent.
+    conversation.ask("slow steer three")
+    _ = wait(3) { (conversation.turns.last?.answer.count ?? 0) > 20 }
+    conversation.ask("never mind")
+    conversation.stop()
+    check(wait(3) { !conversation.isRunning }, "stop during a steer ends the turn")
+    check(conversation.turns.last?.status == .stopped && conversation.turns.last?.answer.isEmpty == true, "stop during a steer sends nothing")
+    conversation.ask("after the stopped steer")
+    check(wait(5) { !conversation.isRunning }, "a question after a stopped steer ends")
+    check(conversation.turns.last?.answer == "Echo: after the stopped steer (turn 6)", "the session is fine after a stopped steer", conversation.turns.last?.answer ?? "nil")
+
+    // A steer claude ignores: a new session answers it, and says so.
+    conversation.stopGrace = 0.4
+    conversation.ask("stubborn steer")
+    _ = wait(2) { (conversation.turns.last?.answer.count ?? 0) > 5 }
+    let stuckPID = conversation.sessionProcessID
+    conversation.ask("over here")
+    let stuckCut = conversation.turns.suffix(2).first?.answer ?? ""
+    check(wait(5) { !conversation.isRunning }, "a steer claude ignores still gets answered")
+    check(conversation.turns.last?.answer == "Echo: over here (turn 1)", "an ignored steer goes to a new session", conversation.turns.last?.answer ?? "nil")
+    check(conversation.turns.last?.notice?.contains("New session") == true, "the panel says the steer started a new session")
+    check(conversation.turns.suffix(2).first?.answer == stuckCut, "no late text from the stuck session lands anywhere")
+    if let stuckPID { check(wait(4) { kill(stuckPID, 0) != 0 }, "the stuck session is ended after a steer") }
+    conversation.stopGrace = 2
+
     // A live session means no spare: one claude at a time.
     check(conversation.spareProcessID == nil, "no spare runs beside a live session")
     conversation.prewarm()

@@ -40,7 +40,8 @@ final class PanelModel {
 
     func submit() {
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !conversation.isRunning else { return }
+        // While an answer runs, this is a steer: the conversation cuts that answer short and sends this.
+        guard !text.isEmpty else { return }
         input = ""
         showWelcome = false
         if dailyResetEnabled(), conversation.resetIfDue() { visibleFrom = 0 }
