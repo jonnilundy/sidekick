@@ -42,7 +42,7 @@ struct PanelView: View {
             .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { model.onCardFrame?($0) }
             // On and off the screen edge by sliding only: the window ends at the edge and clips the card.
             // Reduced motion swaps the slide for a short fade.
-            .offset(x: model.shown || model.reduceMotion ? 0 : PanelMetrics.cardWidth + PanelMetrics.edgeGap + 40)
+            .offset(x: model.shown || model.reduceMotion ? 0 : PanelMetrics.cardWidth + PanelMetrics.edgeGap + PanelMetrics.slideMargin)
             .opacity(model.reduceMotion && !model.shown ? 0 : 1)
             .padding(.top, PanelMetrics.top)
             .padding(.trailing, PanelMetrics.edgeGap)
@@ -89,7 +89,7 @@ struct PanelCard: View {
             RoundedRectangle(cornerRadius: PanelMetrics.cornerRadius, style: .continuous)
                 .strokeBorder(.primary.opacity(0.12), lineWidth: 0.5)
         }
-        .shadow(color: .black.opacity(0.22), radius: 24, y: 10)
+        .shadow(color: .black.opacity(0.22), radius: PanelMetrics.shadowRadius, y: 10)
         .shadow(color: .black.opacity(0.10), radius: 2, y: 1)
         .onChange(of: model.focusRequest, initial: true) { focused = true }
     }

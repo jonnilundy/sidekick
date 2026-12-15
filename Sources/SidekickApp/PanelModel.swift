@@ -90,6 +90,10 @@ enum PanelMetrics {
     static let compactCharacters = 18
     /// Gap between the card and the right screen edge.
     static let edgeGap: CGFloat = 12
+    /// How far past the screen edge the card slides when it leaves, so its shadow clears the edge too.
+    static let slideMargin: CGFloat = 40
+    /// The card's wide shadow blur. Past the edge by this much, nothing of the card shows.
+    static let shadowRadius: CGFloat = 24
     /// Room inside the window around the card for the shadow and the arrival overshoot.
     static let leading: CGFloat = 44
     static let top: CGFloat = 8

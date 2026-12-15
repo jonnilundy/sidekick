@@ -169,6 +169,13 @@ final class PanelController {
         } completion: { [weak self] in
             self?.finishHide()
         }
+        // The spring is only logically complete well after the card has left the screen. Order out and
+        // give the keyboard back as soon as the card is gone, not when the spring settles.
+        if !model.reduceMotion {
+            let slide = PanelMetrics.cardWidth + PanelMetrics.edgeGap + PanelMetrics.slideMargin
+            let gone = Spring.leave.time(toCover: (slide - PanelMetrics.slideMargin + PanelMetrics.shadowRadius) / slide)
+            DispatchQueue.main.asyncAfter(deadline: .now() + gone + 1.0 / 60) { [weak self] in self?.finishHide() }
+        }
         // SwiftUI skips the completion when nothing on screen changed, so never depend on it alone.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in self?.finishHide() }
         onVisibilityChange?(false)

@@ -351,7 +351,7 @@ final class Probe: NSObject, NSApplicationDelegate {
               "Esc gives the keyboard back to the app that had it", NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "nil")
         let focusAfter = Date().timeIntervalSince(escAt)
         print("probe: close took \(String(format: "%.2f", hiddenAfter))s to order out, keyboard back after \(String(format: "%.2f", focusAfter))s")
-        check(focusAfter < 0.75, "the keyboard is back soon after the close", "\(focusAfter)s")
+        check(focusAfter < 0.4, "the keyboard is back as soon as the card is off screen", "\(focusAfter)s")
         check(!model.shown, "the card is out")
         app.panel.show()
         check(await until(1) { panel.isVisible && model.shown && panel.isKeyWindow }, "it opens again as the key window", "key \(panel.isKeyWindow)")

@@ -24,6 +24,15 @@ public struct Spring: Equatable, Sendable {
     /// Opacity, always critically damped.
     public static let fade = Spring(response: 0.2, damping: 1)
 
+    /// Seconds a move from rest takes to cover `fraction` of the way to its target.
+    public func time(toCover fraction: Double) -> Double {
+        var s = SpringValue(0, spring: self)
+        s.target = 1000
+        var t = 0.0
+        while s.value < fraction * 1000 && t < 2 { s.step(1.0 / 240); t += 1.0 / 240 }
+        return t
+    }
+
     var stiffness: Double { pow(2 * .pi / response, 2) }
     var friction: Double { 4 * .pi * damping / response }
 }
