@@ -39,6 +39,8 @@ final class PanelController {
     var onVisibilityChange: ((Bool) -> Void)?
     /// Checked on every open: when the session has expired under this setting, start fresh.
     var sessionExpiry: () -> SessionExpiry = { .daily }
+    /// The time that expiry is judged against. The probe moves it forward.
+    var clock: () -> Date = { Date() }
     /// When the panel last went away, so a click on the menu bar icon that closed it does not open it again.
     private(set) var hiddenAt: Date?
     var onOpenSettings: (() -> Void)?
@@ -116,7 +118,7 @@ final class PanelController {
     /// `focus: false` shows it without taking the keyboard (an answer arriving while you work elsewhere).
     func show(focus: Bool = true) {
         // Only when the user opens it: an answer arriving at 5:01 must not be wiped on its way in.
-        if focus, !wantsShown, model.conversation.resetIfDue(sessionExpiry()) {
+        if focus, !wantsShown, model.conversation.resetIfDue(sessionExpiry(), now: clock()) {
             model.input = ""
             model.resetVisibility()
         }

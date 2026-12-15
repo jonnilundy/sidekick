@@ -514,5 +514,266 @@ final class Probe: NSObject, NSApplicationDelegate {
         for _ in 0..<5 { app.panel.toggle(); await pause(0.06) }
         await pause(1)
         check(panel.isVisible == model.shown, "rapid toggles leave window and card in agreement", "visible \(panel.isVisible) shown \(model.shown)")
+
+        await runMenuBar()
+        await runSessionExpiry()
+        await runSettings()
+    }
+
+    // MARK: Menu bar, Settings and session expiry
+
+    /// The probe is the app delegate in a probe run, so a reopen (Spotlight, `open`) reaches the app through here.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        app.applicationShouldHandleReopen(sender, hasVisibleWindows: flag)
+    }
+
+    private var primaryScreenTop: CGFloat { NSScreen.screens.first?.frame.maxY ?? 0 }
+
+    /// The status item button's frame in screen coordinates (origin bottom left).
+    private var statusButtonFrame: NSRect? {
+        guard let button = app.statusItem?.button, let window = button.window else { return nil }
+        return window.convertToScreen(button.convert(button.bounds, to: nil))
+    }
+
+    /// A real system click: mouse events posted to the HID event tap, so they reach the window
+    /// server like a trackpad click and go to whatever is on screen at that point. Posted from a
+    /// background thread, so a menu's tracking loop on the main thread cannot hold them up.
+    private func systemClick(atScreen point: NSPoint) async {
+        let cg = CGPoint(x: point.x, y: primaryScreenTop - point.y)
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            Thread.detachNewThread {
+                let source = CGEventSource(stateID: .hidSystemState)
+                CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: cg, mouseButton: .left)?.post(tap: .cghidEventTap)
+                usleep(80_000)
+                CGEvent(mouseEventSource: source, mouseType: .leftMouseDown, mouseCursorPosition: cg, mouseButton: .left)?.post(tap: .cghidEventTap)
+                usleep(60_000)
+                CGEvent(mouseEventSource: source, mouseType: .leftMouseUp, mouseCursorPosition: cg, mouseButton: .left)?.post(tap: .cghidEventTap)
+                done.resume()
+            }
+        }
+    }
+
+    /// Real system key presses, posted after `delay` from a background thread.
+    private func systemKeys(_ codes: [CGKeyCode], after delay: Double) {
+        Thread.detachNewThread {
+            usleep(UInt32(delay * 1_000_000))
+            let source = CGEventSource(stateID: .hidSystemState)
+            for code in codes {
+                CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: true)?.post(tap: .cghidEventTap)
+                usleep(40_000)
+                CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: false)?.post(tap: .cghidEventTap)
+                usleep(150_000)
+            }
+        }
+    }
+
+    private func clickStatusItem() async {
+        guard let frame = statusButtonFrame else { return }
+        await systemClick(atScreen: NSPoint(x: frame.midX, y: frame.midY))
+    }
+
+    private func menuBarShot(_ name: String) async {
+        await pause(0.3)
+        guard let screen = NSScreen.screens.first else { return }
+        let height = screen.frame.maxY - screen.visibleFrame.maxY
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        process.arguments = ["-x", "-R\(Int(screen.frame.width - 500)),0,500,\(Int(max(height, 24)))", outFolder.appendingPathComponent("\(name).png").path]
+        try? process.run()
+        process.waitUntilExit()
+    }
+
+    /// The menu bar icon: a real click opens a closed panel and closes an open one, key or not.
+    private func runMenuBar() async {
+        app.setUpStatusItem()
+        let canPost = CGPreflightPostEventAccess()
+        print("probe: menu bar post-event access=\(canPost) button=\(String(describing: statusButtonFrame))")
+        if !canPost { _ = CGRequestPostEventAccess() }
+        check(app.statusItem?.isVisible == true, "the menu bar icon shows by default")
+        check(await until(2) { (statusButtonFrame?.width ?? 0) > 0 }, "the menu bar icon has a place on screen", "\(String(describing: statusButtonFrame))")
+        await menuBarShot("menubar-shown")
+
+        app.panel.hide()
+        _ = await until(1.5) { !panel.isVisible }
+        await pause(0.5)
+
+        await clickStatusItem()
+        let opened = await until(1.5) { panel.isVisible && model.shown }
+        print("probe: icon click 1 (closed) -> visible=\(panel.isVisible) key=\(panel.isKeyWindow)")
+        check(opened, "a click on the menu bar icon opens the closed panel")
+        _ = await until(1) { panel.isKeyWindow }
+        await pause(0.5)
+
+        print("probe: icon click 2 before: visible=\(panel.isVisible) key=\(panel.isKeyWindow) active=\(NSApp.isActive)")
+        await clickStatusItem()
+        let closed = await until(1.5) { !panel.isVisible }
+        await pause(1)
+        print("probe: icon click 2 (open, key) -> closed=\(closed) after 1 s visible=\(panel.isVisible) shown=\(model.shown)")
+        check(closed && !panel.isVisible && !model.shown, "a click on the menu bar icon closes the open panel, and it stays closed",
+              "closed \(closed) visible \(panel.isVisible) shown \(model.shown)")
+
+        await pause(0.5)
+        await clickStatusItem()
+        let reopened = await until(1.5) { panel.isVisible && model.shown }
+        print("probe: icon click 3 (closed) -> visible=\(panel.isVisible)")
+        check(reopened, "a third click opens it again")
+
+        app.panel.hide()
+        _ = await until(1.5) { !panel.isVisible }
+        NSWorkspace.shared.runningApplications.first { $0.bundleIdentifier == "com.apple.finder" }?.activate()
+        await pause(0.6)
+        app.panel.show(focus: false)
+        _ = await until(1.5) { panel.isVisible && model.shown }
+        await pause(0.3)
+        print("probe: icon click 4 before: visible=\(panel.isVisible) key=\(panel.isKeyWindow)")
+        check(panel.isVisible && !panel.isKeyWindow, "a panel shown without focus is open but not key", "key \(panel.isKeyWindow)")
+        await clickStatusItem()
+        let closedUnfocused = await until(1.5) { !panel.isVisible }
+        await pause(1)
+        print("probe: icon click 4 (open, not key) -> closed=\(closedUnfocused) after 1 s visible=\(panel.isVisible)")
+        check(closedUnfocused && !panel.isVisible, "a click on the icon closes a panel that is open without the keyboard")
+
+        // Show in menu bar, through the setting itself (the KVO path).
+        app.defaults.set(false, forKey: Preferences.Key.showMenuBarIcon)
+        check(await until(1) { app.statusItem?.isVisible == false }, "turning Show in menu bar off hides the icon")
+        await menuBarShot("menubar-hidden")
+        app.defaults.set(true, forKey: Preferences.Key.showMenuBarIcon)
+        check(await until(1) { app.statusItem?.isVisible == true }, "turning it back on shows the icon")
+        await menuBarShot("menubar-shown-again")
+    }
+
+    /// Session expiry on open, with the panel's clock moved forward instead of waiting.
+    private func runSessionExpiry() async {
+        let defaults = app.defaults
+        func reopen(after seconds: TimeInterval) async {
+            app.panel.hide()
+            _ = await until(1.5) { !panel.isVisible }
+            app.panel.clock = { Date().addingTimeInterval(seconds) }
+            app.panel.show()
+            _ = await until(1.5) { panel.isVisible && model.shown }
+            app.panel.clock = { Date() }
+        }
+        func ask(_ text: String) async {
+            _ = await until(1) { panel.isKeyWindow }
+            await type(text)
+            _ = await until(5) { !conversation.isRunning && conversation.turns.last?.status == .done }
+        }
+        app.panel.show()
+        _ = await until(1.5) { panel.isVisible && panel.isKeyWindow }
+        app.panel.newConversation()
+        await ask("expiry one")
+        check(conversation.turns.count == 1, "a session to expire", "\(conversation.turns.count)")
+
+        defaults.set(SessionExpiry.never.rawValue, forKey: Preferences.Key.sessionExpiry)
+        await reopen(after: 3 * 24 * 60 * 60)
+        check(conversation.turns.count == 1, "Never: the session survives three days", "\(conversation.turns.count)")
+
+        defaults.set(SessionExpiry.daily.rawValue, forKey: Preferences.Key.sessionExpiry)
+        await reopen(after: 3 * 24 * 60 * 60)
+        check(conversation.turns.isEmpty, "Every day at 5 AM: the same session resets after three days", "\(conversation.turns.count)")
+
+        defaults.set(SessionExpiry.idle15m.rawValue, forKey: Preferences.Key.sessionExpiry)
+        await ask("expiry two")
+        await reopen(after: 10 * 60)
+        check(conversation.turns.count == 1, "15 minutes: 10 quiet minutes keep the session", "\(conversation.turns.count)")
+        await reopen(after: 16 * 60)
+        check(conversation.turns.isEmpty, "15 minutes: 16 quiet minutes start fresh", "\(conversation.turns.count)")
+        check(model.input.isEmpty && model.visibleTurns.isEmpty, "a fresh start shows an empty card")
+
+        defaults.set(SessionExpiry.daily.rawValue, forKey: Preferences.Key.sessionExpiry)
+        app.panel.hide()
+        _ = await until(1.5) { !panel.isVisible }
+    }
+
+    private struct AXItem {
+        let role: String
+        let text: String
+        let center: NSPoint
+    }
+
+    /// The window's accessibility tree as an assistive app sees it (AXUIElement), which makes
+    /// SwiftUI build it. Centers are in screen coordinates (origin bottom left).
+    private func accessibilityItems(windowTitle: String) -> [AXItem] {
+        func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
+            var value: CFTypeRef?
+            return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
+        }
+        var items: [AXItem] = []
+        func walk(_ element: AXUIElement, depth: Int) {
+            guard depth < 40 else { return }
+            let role = attribute(element, kAXRoleAttribute) as? String ?? "?"
+            let text = [kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute, kAXHelpAttribute]
+                .compactMap { attribute(element, $0).map { "\($0)" } }.filter { !$0.isEmpty }.joined(separator: " | ")
+            var point = CGPoint.zero, size = CGSize.zero
+            if let position = attribute(element, kAXPositionAttribute) { AXValueGetValue(position as! AXValue, .cgPoint, &point) }
+            if let extent = attribute(element, kAXSizeAttribute) { AXValueGetValue(extent as! AXValue, .cgSize, &size) }
+            items.append(AXItem(role: role, text: text, center: NSPoint(x: point.x + size.width / 2, y: primaryScreenTop - (point.y + size.height / 2))))
+            for child in attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? [] { walk(child, depth: depth + 1) }
+        }
+        let application = AXUIElementCreateApplication(getpid())
+        for window in attribute(application, kAXWindowsAttribute) as? [AXUIElement] ?? []
+        where attribute(window, kAXTitleAttribute) as? String == windowTitle {
+            walk(window, depth: 0)
+        }
+        return items
+    }
+
+    private func windowShot(_ window: NSWindow, _ name: String) async {
+        await pause(0.4)
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        process.arguments = ["-x", "-o", "-l\(window.windowNumber)", outFolder.appendingPathComponent("\(name).png").path]
+        try? process.run()
+        process.waitUntilExit()
+    }
+
+    /// Settings: opened by a real reopen (`open` on the running app), shown in light and dark, and
+    /// the Start fresh picker and Show in menu bar toggle changed with real clicks and keys.
+    private func runSettings() async {
+        let bundle = Bundle.main.bundlePath
+        let open = Process()
+        open.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+        open.arguments = [bundle]
+        try? open.run()
+        open.waitUntilExit()
+        let settings = { NSApp.windows.first { $0.title == "Sidekick Settings" && $0.isVisible } }
+        check(await until(4) { settings() != nil }, "opening Sidekick again while it runs opens Settings")
+        guard let window = settings() else { return }
+        _ = await until(1) { window.isKeyWindow }
+
+        NSApp.appearance = NSAppearance(named: .aqua)
+        await windowShot(window, "settings-light")
+        NSApp.appearance = NSAppearance(named: .darkAqua)
+        await windowShot(window, "settings-dark")
+        NSApp.appearance = nil
+
+        print("probe: accessibility trusted=\(AXIsProcessTrusted())")
+        let items = accessibilityItems(windowTitle: "Sidekick Settings")
+        for item in items where !item.text.isEmpty { print("probe: settings a11y \(item.role) \(item.text)") }
+        let picker = items.first { $0.role == "AXPopUpButton" && $0.text.contains("Every day at 5 AM") }
+        // A SwiftUI toggle's label is a sibling text, so take the first switch after it.
+        let toggle = items.firstIndex { $0.text == "Show in menu bar" }.flatMap { label in items[label...].first { $0.role == "AXCheckBox" } }
+        check(picker != nil, "Settings has the Start fresh picker")
+        check(toggle != nil, "Settings has the Show in menu bar toggle")
+
+        if let picker {
+            // The menu opens with the current item (Every day at 5 AM) under the pointer: one down, then Return.
+            systemKeys([125, 36], after: 0.8)
+            await systemClick(atScreen: picker.center)
+            let written = await until(4) { app.defaults.string(forKey: Preferences.Key.sessionExpiry) == SessionExpiry.idle15m.rawValue }
+            check(written, "choosing After 15 minutes idle writes sessionExpiry", app.defaults.string(forKey: Preferences.Key.sessionExpiry) ?? "nil")
+            check(Preferences.sessionExpiry(app.defaults) == .idle15m, "the panel reads the new expiry")
+            await windowShot(window, "settings-15m")
+        }
+        if let toggle {
+            await systemClick(atScreen: toggle.center)
+            check(await until(2) { !app.defaults.bool(forKey: Preferences.Key.showMenuBarIcon) }, "clicking Show in menu bar turns it off")
+            check(await until(1) { app.statusItem?.isVisible == false }, "and the icon leaves the menu bar")
+            await menuBarShot("menubar-after-settings-toggle")
+            await systemClick(atScreen: toggle.center)
+            check(await until(2) { app.defaults.bool(forKey: Preferences.Key.showMenuBarIcon) }, "clicking it again turns it on")
+            check(await until(1) { app.statusItem?.isVisible == true }, "and the icon comes back")
+        }
+        window.close()
     }
 }

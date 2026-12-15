@@ -10,13 +10,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let conversation: Conversation
     let model: PanelModel
     let panel: PanelController
-    private var statusItem: NSStatusItem?
+    private(set) var statusItem: NSStatusItem?
     private var settingsWindow: NSWindow?
     private var environment: [String: String]
     private var warmTimer: Timer?
     private var updater: Updater?
     private let log = Logger(subsystem: SidekickBundleID, category: "app")
-    /// Probe runs skip the status item, the hotkey and login items.
+    /// Probe runs skip the status item, the hotkey and login items. The probe sets up the status item itself.
     let isProbe: Bool
 
     init(defaults: UserDefaults = .standard, isProbe: Bool = false) {
@@ -79,7 +79,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         defaults.addObserver(self, forKeyPath: Preferences.Key.keepWarm, context: nil)
-        defaults.addObserver(self, forKeyPath: Preferences.Key.showMenuBarIcon, context: nil)
 
         if !defaults.bool(forKey: Preferences.Key.didFirstRun) {
             defaults.set(true, forKey: Preferences.Key.didFirstRun)
@@ -111,7 +110,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Opening Sidekick again (Spotlight, Finder, Launchpad) while it runs opens Settings. With the
     /// menu bar icon hidden, this and ⌘, in the panel are the ways in.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !isProbe { openSettings() }
+        openSettings()
         return false
     }
 
@@ -121,7 +120,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: Menu bar
 
-    private func setUpStatusItem() {
+    func setUpStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.image = statusImage(active: false)
         item.button?.setAccessibilityLabel("Sidekick")
@@ -131,6 +130,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
         item.isVisible = defaults.bool(forKey: Preferences.Key.showMenuBarIcon)
         statusItem = item
+        defaults.addObserver(self, forKeyPath: Preferences.Key.showMenuBarIcon, context: nil)
     }
 
     private func statusImage(active: Bool, badge: Bool = false) -> NSImage? {
