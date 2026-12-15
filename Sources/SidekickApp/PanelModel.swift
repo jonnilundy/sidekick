@@ -92,8 +92,11 @@ enum PanelMetrics {
     static let edgeGap: CGFloat = 12
     /// How far past the screen edge the card slides when it leaves, so its shadow clears the edge too.
     static let slideMargin: CGFloat = 40
-    /// The card's wide shadow blur. Past the edge by this much, nothing of the card shows.
+    /// The card's wide shadow blur.
     static let shadowRadius: CGFloat = 24
+    /// Past the edge by this much, nothing of the card or its shadow shows: the blur's outer part is too
+    /// faint to see (checked frame by frame in a recording of the VM).
+    static let goneMargin: CGFloat = 8
     /// Room inside the window around the card for the shadow and the arrival overshoot.
     static let leading: CGFloat = 44
     static let top: CGFloat = 8
