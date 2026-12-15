@@ -27,8 +27,8 @@ final class PanelModel {
     @ObservationIgnored var idleCollapseAfter: TimeInterval = IdleCollapse.defaultAfter
 
     @ObservationIgnored var onSubmit: (() -> Void)?
-    /// True when the daily reset is on. Checked on submit too, for a panel left open across 5 AM.
-    @ObservationIgnored var dailyResetEnabled: () -> Bool = { true }
+    /// When sessions end on their own. Checked on submit too, for a panel left open across 5 AM.
+    @ObservationIgnored var sessionExpiry: () -> SessionExpiry = { .daily }
     @ObservationIgnored var onHide: (() -> Void)?
     @ObservationIgnored var onNew: (() -> Void)?
     /// The card's frame in the window (SwiftUI coordinates), from layout.
@@ -44,7 +44,7 @@ final class PanelModel {
         guard !text.isEmpty else { return }
         input = ""
         showWelcome = false
-        if dailyResetEnabled(), conversation.resetIfDue() { visibleFrom = 0 }
+        if conversation.resetIfDue(sessionExpiry()) { visibleFrom = 0 }
         conversation.ask(text)
         touch()
         onSubmit?()

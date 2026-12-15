@@ -361,6 +361,37 @@ do {
     check(DailyReset.isDue(sessionStart: at(6, 4, 59), now: at(6, 5, 1), calendar: calendar), "started 4:59, reset at 5:00")
     check(!DailyReset.isDue(sessionStart: at(6, 5, 1), now: at(6, 23), calendar: calendar), "started 5:01 lasts the day")
     check(DailyReset.isDue(sessionStart: at(1, 12), now: at(5, 12), calendar: calendar), "days later: reset")
+
+    // Session expiry settings.
+    check(SessionExpiry.daily.isDue(sessionStart: at(5, 9), lastActivity: at(6, 4), now: at(6, 5), calendar: calendar), "daily: resets at 5 AM even if active at 4")
+    check(!SessionExpiry.never.isDue(sessionStart: at(1, 9), lastActivity: at(1, 9), now: at(30, 9), calendar: calendar), "never: no reset after weeks")
+    check(!SessionExpiry.idle1h.isDue(sessionStart: at(5, 9), lastActivity: at(5, 12), now: at(5, 12, 59), calendar: calendar), "1 hour idle: 59 minutes keeps it")
+    check(SessionExpiry.idle1h.isDue(sessionStart: at(5, 9), lastActivity: at(5, 12), now: at(5, 13), calendar: calendar), "1 hour idle: an hour ends it")
+    check(!SessionExpiry.idle4h.isDue(sessionStart: at(5, 9), lastActivity: at(6, 2), now: at(6, 5), calendar: calendar), "4 hours idle: crossing 5 AM alone keeps it")
+    check(SessionExpiry.idle15m.isDue(sessionStart: at(5, 9), lastActivity: nil, now: at(5, 9, 15), calendar: calendar), "15 minutes idle: counts from the start with no activity")
+    check(SessionExpiry.allCases.map(\.rawValue) == ["daily", "15m", "1h", "4h", "never"], "expiry raw values are stable")
+}
+
+// MARK: Preferences
+
+do {
+    let name = "sidekick-checks-prefs"
+    func fresh() -> UserDefaults { UserDefaults(suiteName: name)!.removePersistentDomain(forName: name); return UserDefaults(suiteName: name)! }
+    var defaults = fresh()
+    Preferences.register(defaults)
+    check(Preferences.sessionExpiry(defaults) == .daily, "new install: start fresh every day")
+    check(defaults.bool(forKey: Preferences.Key.showMenuBarIcon), "new install: icon in the menu bar")
+    defaults = fresh()
+    defaults.set(false, forKey: Preferences.Key.dailyReset)
+    Preferences.register(defaults)
+    check(Preferences.sessionExpiry(defaults) == .never, "the old daily reset turned off becomes never")
+    defaults = fresh()
+    defaults.set(true, forKey: Preferences.Key.dailyReset)
+    Preferences.register(defaults)
+    check(Preferences.sessionExpiry(defaults) == .daily, "the old daily reset on stays daily")
+    defaults.set("bogus", forKey: Preferences.Key.sessionExpiry)
+    check(Preferences.sessionExpiry(defaults) == .daily, "an unknown expiry falls back to daily")
+    defaults.removePersistentDomain(forName: name)
 }
 
 // MARK: Updates (UpdateChecks.swift)
@@ -444,6 +475,9 @@ func conversationChecks() {
     check(conversation.startedAt != nil, "the session knows when it started")
     check(!conversation.resetIfDue(now: Date()), "no daily reset within the day")
     let oldSession = conversation.sessionProcessID
+    check(conversation.lastActivityAt != nil, "the session knows when it was last used")
+    check(!conversation.resetIfDue(.never, now: Date().addingTimeInterval(30 * 86400)), "never: no reset")
+    check(!conversation.resetIfDue(.idle15m, now: Date().addingTimeInterval(14 * 60)), "15 minutes idle: not yet")
     check(conversation.resetIfDue(now: Date().addingTimeInterval(2 * 86400)), "the daily reset clears an old session")
     check(conversation.turns.isEmpty && conversation.startedAt == nil, "the daily reset empties the session")
     conversation.reset()

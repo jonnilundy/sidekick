@@ -33,6 +33,8 @@ public final class Conversation {
 
     /// When the first question of this session was asked. Nil while empty.
     public private(set) var startedAt: Date?
+    /// When a question was last sent or an answer last ended. Idle expiry counts from here.
+    public private(set) var lastActivityAt: Date?
 
     public var isRunning: Bool { turns.last?.status == .running }
     public var isEmpty: Bool { turns.isEmpty }
@@ -110,6 +112,7 @@ public final class Conversation {
         }
         setupProblem = nil
         if turns.isEmpty { startedAt = Date() }
+        lastActivityAt = Date()
         nextID += 1
         var turn = Turn(id: nextID, question: text)
 
@@ -255,16 +258,18 @@ public final class Conversation {
         sessionLost = false
         turns = []
         startedAt = nil
+        lastActivityAt = nil
         setupProblem = nil
         stopRequested = false
         prewarm()
     }
 
-    /// Resets when the daily reset hour has passed since the session started, unless an answer is running.
+    /// Resets when the session has expired under `expiry`, unless an answer is running.
     /// Returns true when it reset.
     @discardableResult
-    public func resetIfDue(now: Date = Date(), hour: Int = 5) -> Bool {
-        guard let startedAt, !isRunning, DailyReset.isDue(sessionStart: startedAt, now: now, hour: hour) else { return false }
+    public func resetIfDue(_ expiry: SessionExpiry = .daily, now: Date = Date(), hour: Int = 5) -> Bool {
+        guard let startedAt, !isRunning,
+              expiry.isDue(sessionStart: startedAt, lastActivity: lastActivityAt, now: now, hour: hour) else { return false }
         reset()
         return true
     }
@@ -366,6 +371,7 @@ public final class Conversation {
         turns[index].status = status
         turns[index].activity = nil
         stopRequested = false
+        lastActivityAt = Date()
         onTurnEnded?()
     }
 

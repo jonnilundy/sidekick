@@ -7,7 +7,10 @@ public struct Preferences: Sendable {
         public static let model = "model"
         public static let effort = "effort"
         public static let keepWarm = "keepWarm"
+        /// Old on/off for the 5 AM reset. Read once to pick the first `sessionExpiry`.
         public static let dailyReset = "dailyReset"
+        public static let sessionExpiry = "sessionExpiry"
+        public static let showMenuBarIcon = "showMenuBarIcon"
         public static let didFirstRun = "didFirstRun"
         public static let lastModel = "lastModel"
     }
@@ -28,13 +31,23 @@ public struct Preferences: Sendable {
     ]
 
     public static func register(_ defaults: UserDefaults) {
+        // Someone who turned the old 5 AM reset off keeps sessions forever.
+        if let oldDailyReset = defaults.object(forKey: Key.dailyReset) as? Bool {
+            if !oldDailyReset { defaults.set(SessionExpiry.never.rawValue, forKey: Key.sessionExpiry) }
+            defaults.removeObject(forKey: Key.dailyReset)
+        }
         defaults.register(defaults: [
             Key.folder: defaultFolder(),
             Key.model: "",
             Key.effort: "low",
             Key.keepWarm: true,
-            Key.dailyReset: true,
+            Key.sessionExpiry: SessionExpiry.daily.rawValue,
+            Key.showMenuBarIcon: true,
         ])
+    }
+
+    public static func sessionExpiry(_ defaults: UserDefaults) -> SessionExpiry {
+        defaults.string(forKey: Key.sessionExpiry).flatMap(SessionExpiry.init(rawValue:)) ?? .daily
     }
 
     /// Builds the claude config from the settings, or says what is missing.
