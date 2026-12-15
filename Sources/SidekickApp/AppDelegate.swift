@@ -58,8 +58,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         conversation.onTurnEnded = { [weak self] in self?.panel.turnEnded() }
         conversation.onModel = { [defaults] id in defaults.set(id, forKey: Preferences.Key.lastModel) }
         panel.onOpenSettings = { [weak self] in self?.openSettings() }
-        panel.dailyResetEnabled = { [defaults] in defaults.bool(forKey: Preferences.Key.dailyReset) }
-        model.dailyResetEnabled = panel.dailyResetEnabled
+        panel.sessionExpiry = { [defaults] in Preferences.sessionExpiry(defaults) }
+        model.sessionExpiry = panel.sessionExpiry
         panel.onVisibilityChange = { [weak self] visible in self?.updateStatusIcon(visible: visible) }
         model.shortcutHint = KeyboardShortcuts.getShortcut(for: .togglePanel)?.description ?? "Your shortcut"
 
@@ -74,11 +74,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         warmTimer = Timer.scheduledTimer(withTimeInterval: 5 * 60, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, !self.panel.isVisible else { return }
-                if self.defaults.bool(forKey: Preferences.Key.dailyReset), self.conversation.resetIfDue() { self.model.resetVisibility(); return }
+                if self.conversation.resetIfDue(Preferences.sessionExpiry(self.defaults)) { self.model.resetVisibility(); return }
                 self.conversation.prewarm()
             }
         }
         defaults.addObserver(self, forKeyPath: Preferences.Key.keepWarm, context: nil)
+        defaults.addObserver(self, forKeyPath: Preferences.Key.showMenuBarIcon, context: nil)
 
         if !defaults.bool(forKey: Preferences.Key.didFirstRun) {
             defaults.set(true, forKey: Preferences.Key.didFirstRun)
@@ -98,9 +99,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // KVO can arrive on any thread (a `defaults write` from Terminal), so hop to main first.
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
-                self.conversation.setKeepWarm(self.defaults.bool(forKey: Preferences.Key.keepWarm))
+                if keyPath == Preferences.Key.showMenuBarIcon {
+                    self.statusItem?.isVisible = self.defaults.bool(forKey: Preferences.Key.showMenuBarIcon)
+                } else {
+                    self.conversation.setKeepWarm(self.defaults.bool(forKey: Preferences.Key.keepWarm))
+                }
             }
         }
+    }
+
+    /// Opening Sidekick again (Spotlight, Finder, Launchpad) while it runs opens Settings. With the
+    /// menu bar icon hidden, this and ⌘, in the panel are the ways in.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !isProbe { openSettings() }
+        return false
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -117,6 +129,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         item.button?.target = self
         item.button?.action = #selector(statusClicked(_:))
         item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        item.isVisible = defaults.bool(forKey: Preferences.Key.showMenuBarIcon)
         statusItem = item
     }
 
@@ -146,7 +159,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true {
             showMenu()
         } else {
-            panel.toggle()
+            panel.toggleFromStatusItem()
         }
     }
 

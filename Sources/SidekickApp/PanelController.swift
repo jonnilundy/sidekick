@@ -37,8 +37,10 @@ final class PanelController {
     /// The app that was in front when the panel opened. It gets the keyboard back when the panel goes.
     private var previousApp: NSRunningApplication?
     var onVisibilityChange: ((Bool) -> Void)?
-    /// Checked on every open: when true and 5 AM has passed since the session began, start fresh.
-    var dailyResetEnabled: () -> Bool = { true }
+    /// Checked on every open: when the session has expired under this setting, start fresh.
+    var sessionExpiry: () -> SessionExpiry = { .daily }
+    /// When the panel last went away, so a click on the menu bar icon that closed it does not open it again.
+    private(set) var hiddenAt: Date?
     var onOpenSettings: (() -> Void)?
 
     /// What the user asked for last. `model.shown` follows a frame later (the card lays out hidden
@@ -92,15 +94,29 @@ final class PanelController {
 
     // MARK: Show and hide
 
+    /// The shortcut: open, or bring the keyboard back to an open panel, or close it when it has the keyboard.
     func toggle() {
         if wantsShown && panel.isKeyWindow { hide() } else { show() }
+    }
+
+    /// The menu bar icon is a plain switch: open closes, closed opens. Clicking the menu bar can
+    /// take the keyboard from the panel or count as a click outside before the icon's action runs,
+    /// so it reads `wantsShown` (not key state) and does not reopen a panel that the same click put away.
+    func toggleFromStatusItem() {
+        if wantsShown {
+            hide()
+        } else if let hiddenAt, Date().timeIntervalSince(hiddenAt) < 0.35 {
+            return
+        } else {
+            show()
+        }
     }
 
     /// Brings the card in from the right edge and puts the cursor in the text field.
     /// `focus: false` shows it without taking the keyboard (an answer arriving while you work elsewhere).
     func show(focus: Bool = true) {
         // Only when the user opens it: an answer arriving at 5:01 must not be wiped on its way in.
-        if focus, !wantsShown, dailyResetEnabled(), model.conversation.resetIfDue() {
+        if focus, !wantsShown, model.conversation.resetIfDue(sessionExpiry()) {
             model.input = ""
             model.resetVisibility()
         }
@@ -141,6 +157,7 @@ final class PanelController {
     func hide() {
         guard wantsShown else { return }
         wantsShown = false
+        hiddenAt = Date()
         model.touch()
         stopMoveMonitors()
         panel.ignoresMouseEvents = true

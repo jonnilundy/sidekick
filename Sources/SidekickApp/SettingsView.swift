@@ -11,7 +11,8 @@ struct SettingsView: View {
     @AppStorage(Preferences.Key.model) private var model = ""
     @AppStorage(Preferences.Key.effort) private var effort = "low"
     @AppStorage(Preferences.Key.keepWarm) private var keepWarm = true
-    @AppStorage(Preferences.Key.dailyReset) private var dailyReset = true
+    @AppStorage(Preferences.Key.sessionExpiry) private var sessionExpiry = SessionExpiry.daily.rawValue
+    @AppStorage(Preferences.Key.showMenuBarIcon) private var showMenuBarIcon = true
     @AppStorage(Preferences.Key.lastModel) private var lastModel = ""
     @State private var launchAtLogin = LaunchAtLogin.isEnabled
     @State private var loginNote: String?
@@ -25,13 +26,19 @@ struct SettingsView: View {
         _model = AppStorage(wrappedValue: "", Preferences.Key.model, store: defaults)
         _effort = AppStorage(wrappedValue: "low", Preferences.Key.effort, store: defaults)
         _keepWarm = AppStorage(wrappedValue: true, Preferences.Key.keepWarm, store: defaults)
-        _dailyReset = AppStorage(wrappedValue: true, Preferences.Key.dailyReset, store: defaults)
+        _sessionExpiry = AppStorage(wrappedValue: SessionExpiry.daily.rawValue, Preferences.Key.sessionExpiry, store: defaults)
+        _showMenuBarIcon = AppStorage(wrappedValue: true, Preferences.Key.showMenuBarIcon, store: defaults)
         _lastModel = AppStorage(wrappedValue: "", Preferences.Key.lastModel, store: defaults)
     }
 
     var body: some View {
         Form {
             KeyboardShortcuts.Recorder("Shortcut", name: .togglePanel)
+
+            Toggle(isOn: $showMenuBarIcon) {
+                Text("Show in menu bar")
+                Text("When hidden, open Settings with ⌘, in the panel, or open Sidekick again from Spotlight.")
+            }
 
             LabeledContent("Folder") {
                 HStack {
@@ -55,9 +62,11 @@ struct SettingsView: View {
                 ForEach(Preferences.efforts, id: \.id) { Text($0.label).tag($0.id) }
             }
 
-            Toggle(isOn: $dailyReset) {
-                Text("Start fresh every day at 5 AM")
-                Text("One session runs all day. Reset (⌘N) clears it any time.")
+            Picker(selection: $sessionExpiry) {
+                ForEach(SessionExpiry.allCases, id: \.rawValue) { Text($0.label).tag($0.rawValue) }
+            } label: {
+                Text("Start fresh")
+                Text("Follow-ups remember the session until then. Reset (⌘N) clears it any time.")
             }
 
             Toggle(isOn: $keepWarm) {
