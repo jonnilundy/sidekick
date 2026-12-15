@@ -6,6 +6,16 @@
         <description>Sidekick updates</description>
         <language>en</language>
         <item>
+            <title>Version 0.3.0</title>
+            <pubDate>Tue, 15 Dec 2026 01:02:10 +0000</pubDate>
+            <sparkle:version>5</sparkle:version>
+            <sparkle:shortVersionString>0.3.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <sparkle:fullReleaseNotesLink>https://github.com/jonnilundy/sidekick/releases/tag/v0.3.0</sparkle:fullReleaseNotesLink>
+            <description sparkle:format="markdown"><![CDATA[- Steer an answer while it streams. Type a note and press Return: the answer stops where it is, keeps what came in, and Claude answers your note next with the partial answer in mind.]]></description>
+            <enclosure url="https://github.com/jonnilundy/sidekick/releases/download/v0.3.0/Sidekick-0.3.0.zip" length="2011826" type="application/octet-stream" sparkle:edSignature="WCNoWriqHcSUslXBqD2Keu9df7XB3dwWtjP8FNrinc1XdqYOqX6hN9Qqqh6ksHw0H7tWYhAP31F9qNzUBE/cDA=="/>
+        </item>
+        <item>
             <title>Version 0.2.2</title>
             <pubDate>Thu, 29 Oct 2026 17:02:46 +0000</pubDate>
             <sparkle:version>4</sparkle:version>
