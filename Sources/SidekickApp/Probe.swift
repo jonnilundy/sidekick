@@ -343,10 +343,15 @@ final class Probe: NSObject, NSApplicationDelegate {
         check(await until(1) { model.input.isEmpty }, "⌘A then Delete clears the field", model.input)
 
         // Esc puts it away; the conversation stays.
+        let escAt = Date()
         panel.sendEvent(key(53, "\u{1B}"))
         check(await until(1.5) { !panel.isVisible }, "Esc hides the panel")
+        let hiddenAfter = Date().timeIntervalSince(escAt)
         check(await until(1) { NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder" },
               "Esc gives the keyboard back to the app that had it", NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "nil")
+        let focusAfter = Date().timeIntervalSince(escAt)
+        print("probe: close took \(String(format: "%.2f", hiddenAfter))s to order out, keyboard back after \(String(format: "%.2f", focusAfter))s")
+        check(focusAfter < 0.75, "the keyboard is back soon after the close", "\(focusAfter)s")
         check(!model.shown, "the card is out")
         app.panel.show()
         check(await until(1) { panel.isVisible && model.shown && panel.isKeyWindow }, "it opens again as the key window", "key \(panel.isKeyWindow)")

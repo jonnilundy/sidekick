@@ -15,8 +15,10 @@ public struct Spring: Equatable, Sendable {
     /// The panel arriving from the edge: quick, with a hint of bounce. It opens from a hotkey many
     /// times a day, so it settles in about 0.4 s.
     public static let arrive = Spring(response: 0.30, damping: 0.86)
-    /// The panel leaving: faster than it came, no overshoot.
-    public static let leave = Spring(response: 0.22, damping: 1)
+    /// The panel leaving: no overshoot, and on screen nearly as long as the arrival is in motion. It
+    /// starts from rest and is clipped at the screen edge while still moving, so a shorter response
+    /// reads as the card being yanked away.
+    public static let leave = Spring(response: 0.36, damping: 1)
     /// Height changes while an answer streams in.
     public static let grow = Spring(response: 0.32, damping: 1)
     /// Opacity, always critically damped.

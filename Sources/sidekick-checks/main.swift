@@ -311,6 +311,20 @@ do {
     for _ in 0..<240 { y.step(1.0 / 120); over = max(over, y.value - 100) }
     check(over <= 0.05, "leave spring does not overshoot", "\(over)")
 
+    // The close must not feel more abrupt than the open. The card slides 492 pt (card, edge gap, 40 pt
+    // margin) and is gone from the screen after 452 pt, while the open is in motion until it settles.
+    func seconds(_ spring: Spring, until done: (SpringValue) -> Bool) -> Double {
+        var s = SpringValue(0, spring: spring)
+        s.target = 492
+        var t = 0.0
+        while !done(s) && t < 2 { s.step(1.0 / 240); t += 1.0 / 240 }
+        return t
+    }
+    let opening = seconds(.arrive) { abs($0.value - 492) < 1 && abs($0.velocity) < 20 }
+    let closing = seconds(.leave) { $0.value > 452 }
+    print("spring timing: open in motion \(String(format: "%.3f", opening)) s, close on screen \(String(format: "%.3f", closing)) s")
+    check(closing >= 0.75 * opening && closing <= opening, "close stays on screen nearly as long as the open moves", "open \(opening) close \(closing)")
+
     // Interrupt: reverse mid-flight. The value must not jump, and velocity carries over.
     var z = SpringValue(0, spring: .arrive)
     z.target = 100
