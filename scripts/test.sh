@@ -2,7 +2,7 @@
 # The fast tests. Safe on any Mac: no windows, no focus, no real claude.
 #   scripts/test.sh          checks (stream parser, markdown, springs, the session against fake-claude)
 #                            and a compile of the app
-#   scripts/test.sh --vm     then build the app and run the window probe in the Tart VM on iris-agi
+#   scripts/test.sh --vm     then build the app and run the window probe in the local Tart VM
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
