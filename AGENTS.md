@@ -20,7 +20,7 @@ A native macOS quick-answer panel (SwiftPM, macOS 15+, Swift 6.4) that runs the 
 | `scripts/build-app.sh` | Release build into `build/Sidekick.app`, ad hoc signed | Yes |
 | `scripts/vm-run.sh 'scripts/vm-test.sh worst'` | The break-ui pass: worst-case questions and answers (long paste, empty, blank, error, a 34K answer, 40 turns), screenshots and main-thread stall timings | Yes |
 | `scripts/vm-run.sh 'scripts/vm-demo.sh'` | Records the README demo take (`Sidekick --demo`, fake-claude with `FAKE_CLAUDE_DEMO=1`): `build/vm-out/demo.mov` and full screen stills. The script header has the ffmpeg steps that make `assets/demo.gif` and `assets/screenshot-dark.png`, both a 16:9 crop at the top right. Sets the Resend wallpaper `8-c` in the VM first | Yes |
-| `scripts/vm-run.sh ['cmd']` | Syncs the repo and the built app to the Tart VM on iris-agi and runs `scripts/vm-test.sh` (or `cmd`). Results land in `build/vm-out/` | Yes |
+| `scripts/vm-run.sh ['cmd']` | Starts the local Tart VM `sidekick-vm` if needed, syncs the repo and the built app into it and runs `scripts/vm-test.sh` (or `cmd`). Results land in `build/vm-out/` | Yes |
 | `scripts/install.sh` | Builds, quits the running copy, installs to `/Applications`, starts it | Installs the real app |
 | `scripts/release.sh X.Y.Z [--publish]` | Bumps the version, tests, builds, zips, signs the zip with the Sparkle key from 1Password and puts it first in `appcast.xml`. A dry run undoes the bump and keeps `build/appcast-preview.xml`; `--publish` commits, tags, pushes, creates the GitHub release and bumps the Homebrew cask | Dry run by default |
 | `scripts/cask-bump.sh X.Y.Z zip` | Sets `version` and `sha256` in `Casks/sidekick.rb` in the tap repo `jonnilundy/homebrew-tap` and pushes it (`brew install jonnilundy/tap/sidekick`). The app is ad hoc signed, so the cask's `postflight_steps` removes the quarantine flag | Pushes to the tap |
@@ -33,7 +33,7 @@ A native macOS quick-answer panel (SwiftPM, macOS 15+, Swift 6.4) that runs the 
 
 1. Never run the app or the probe on Jonni's Mac. Anything that opens a window or takes focus runs in the VM through `scripts/vm-run.sh`.
 2. The probe (`Sidekick --probe out`) drives the real panel with real key events against `fake-claude`, prints `PROBE PASS: n checks`, saves a screenshot per state and records `out/probe.mov`. Review motion by pulling frames with ffmpeg from `build/vm-out/probe.mov`.
-3. Parallel worktrees: set `VM_DIR=sidekick-<task>` so syncs do not collide. The VM screen is shared with Deck through the lock `~/vm-sync/.vm-gui.lock` on iris-agi; only the VM command holds it.
+3. Parallel worktrees: set `VM_DIR=sidekick-<task>` so syncs do not collide. Runs share one VM screen, so they take turns through the lock `~/vm-sync/.vm-gui.lock` on this Mac; only the VM command holds it.
 4. The VM screen often shows notification banners from other runs. They are noise in screenshots, not Sidekick bugs.
 
 ## Gotchas
