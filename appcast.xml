@@ -6,6 +6,18 @@
         <description>Sidekick updates</description>
         <language>en</language>
         <item>
+            <title>Version 0.4.0</title>
+            <pubDate>Tue, 15 Dec 2026 01:31:00 +0000</pubDate>
+            <sparkle:version>6</sparkle:version>
+            <sparkle:shortVersionString>0.4.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <sparkle:fullReleaseNotesLink>https://github.com/jonnilundy/sidekick/releases/tag/v0.4.0</sparkle:fullReleaseNotesLink>
+            <description sparkle:format="markdown"><![CDATA[- Clicking ✦ in the menu bar now opens and closes the panel every time.
+- Settings: hide ✦ from the menu bar. Open Settings with ⌘, in the panel, or by opening Sidekick again from Spotlight.
+- Settings: choose when a session starts fresh: every day at 5 AM, after 15 minutes, 1 hour or 4 hours idle, or never.]]></description>
+            <enclosure url="https://github.com/jonnilundy/sidekick/releases/download/v0.4.0/Sidekick-0.4.0.zip" length="2063482" type="application/octet-stream" sparkle:edSignature="CTN3WDYj9vq5YjBXAaEEetSX4WTgDjZ88Yw1KcJohTsG5h/92S3/DzMX6jPqn8Sc4Fzyu3JPDusrIJA4gNfnCw=="/>
+        </item>
+        <item>
             <title>Version 0.3.0</title>
             <pubDate>Tue, 15 Dec 2026 01:02:10 +0000</pubDate>
             <sparkle:version>5</sparkle:version>
