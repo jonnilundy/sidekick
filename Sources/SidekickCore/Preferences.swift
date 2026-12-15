@@ -32,8 +32,9 @@ public struct Preferences: Sendable {
 
     public static func register(_ defaults: UserDefaults) {
         // Someone who turned the old 5 AM reset off keeps sessions forever.
-        if defaults.object(forKey: Key.sessionExpiry) == nil, defaults.object(forKey: Key.dailyReset) as? Bool == false {
-            defaults.set(SessionExpiry.never.rawValue, forKey: Key.sessionExpiry)
+        if let oldDailyReset = defaults.object(forKey: Key.dailyReset) as? Bool {
+            if !oldDailyReset { defaults.set(SessionExpiry.never.rawValue, forKey: Key.sessionExpiry) }
+            defaults.removeObject(forKey: Key.dailyReset)
         }
         defaults.register(defaults: [
             Key.folder: defaultFolder(),

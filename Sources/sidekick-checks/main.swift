@@ -367,7 +367,7 @@ do {
     check(!SessionExpiry.never.isDue(sessionStart: at(1, 9), lastActivity: at(1, 9), now: at(30, 9), calendar: calendar), "never: no reset after weeks")
     check(!SessionExpiry.idle1h.isDue(sessionStart: at(5, 9), lastActivity: at(5, 12), now: at(5, 12, 59), calendar: calendar), "1 hour idle: 59 minutes keeps it")
     check(SessionExpiry.idle1h.isDue(sessionStart: at(5, 9), lastActivity: at(5, 12), now: at(5, 13), calendar: calendar), "1 hour idle: an hour ends it")
-    check(!SessionExpiry.idle4h.isDue(sessionStart: at(5, 9), lastActivity: at(5, 23), now: at(6, 5), calendar: calendar), "4 hours idle: crossing 5 AM alone keeps it")
+    check(!SessionExpiry.idle4h.isDue(sessionStart: at(5, 9), lastActivity: at(6, 2), now: at(6, 5), calendar: calendar), "4 hours idle: crossing 5 AM alone keeps it")
     check(SessionExpiry.idle15m.isDue(sessionStart: at(5, 9), lastActivity: nil, now: at(5, 9, 15), calendar: calendar), "15 minutes idle: counts from the start with no activity")
     check(SessionExpiry.allCases.map(\.rawValue) == ["daily", "15m", "1h", "4h", "never"], "expiry raw values are stable")
 }
