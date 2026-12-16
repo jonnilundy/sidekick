@@ -6,6 +6,16 @@
         <description>Sidekick updates</description>
         <language>en</language>
         <item>
+            <title>Version 0.4.1</title>
+            <pubDate>Wed, 16 Dec 2026 00:09:47 +0000</pubDate>
+            <sparkle:version>7</sparkle:version>
+            <sparkle:shortVersionString>0.4.1</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <sparkle:fullReleaseNotesLink>https://github.com/jonnilundy/sidekick/releases/tag/v0.4.1</sparkle:fullReleaseNotesLink>
+            <description sparkle:format="markdown"><![CDATA[- The panel now closes with a smooth slide that matches how it opens, not a sudden snap. The keyboard goes back to your app as soon as the card is off screen.]]></description>
+            <enclosure url="https://github.com/jonnilundy/sidekick/releases/download/v0.4.1/Sidekick-0.4.1.zip" length="2065622" type="application/octet-stream" sparkle:edSignature="Dj7lqrCAQ46VrBUcjydW0GV+u709+qcKdD8WIbjv8apDgIHwB7W4czAdXQkvvqL1NsNGWZgbIl90rsy4OCIYAQ=="/>
+        </item>
+        <item>
             <title>Version 0.4.0</title>
             <pubDate>Tue, 15 Dec 2026 01:31:00 +0000</pubDate>
             <sparkle:version>6</sparkle:version>
